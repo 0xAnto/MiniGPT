@@ -6,7 +6,7 @@ Built for learning. Every component of a modern LLM is here, exposed and readabl
 
 ## What This Is
 
-A **decoder-only Transformer** that does character-level next-character prediction. It trains on a few paragraphs of nursery rhymes and learns to reproduce them — going from random gibberish to recognizable text in a few hundred epochs, all on CPU in under 2 minutes.
+A **decoder-only Transformer** for next-token prediction. It now supports both character-level tokens and subword tokens (BPE), so you can compare tokenization quality and generated output with the same model code.
 
 The architecture is the same one used by GPT-2, GPT-4, and Claude. The difference is scale: ~5,000 parameters instead of billions.
 
@@ -16,11 +16,17 @@ The architecture is the same one used by GPT-2, GPT-4, and Claude. The differenc
 # Install the only dependency
 pip install numpy
 
-# Sanity check — memorize a single sentence (~30 seconds)
+# Sanity check — memorize a single sentence with char tokenizer
 python3 train.py data/tiny.txt
 
-# Real training — learn nursery rhymes (~2 minutes)
+# Real training — char tokenizer
 python3 train.py data/small.txt
+
+# Real training — BPE tokenizer
+python3 train.py data/small.txt --tokenizer bpe --bpe-vocab-size 200
+
+# Compare char vs BPE on a 10,000-line dataset
+python3 compare_tokenizers.py --data-path data/small_10000.txt
 ```
 
 For the interactive walkthrough with visualizations:
@@ -35,7 +41,7 @@ jupyter notebook walkthrough.ipynb
 ```
 miniGPT/
 ├── GPT/                        # All model components
-│   ├── tokenizer.py            # Character ↔ integer mapping
+│   ├── tokenizer.py            # Character and BPE tokenizers
 │   ├── embedding.py            # Token + positional embeddings
 │   ├── attention.py            # Scaled dot-product attention + causal mask
 │   ├── multihead_attention.py  # Multi-head wrapper
@@ -48,8 +54,10 @@ miniGPT/
 │   └── generate.py             # Autoregressive text generation
 ├── data/
 │   ├── tiny.txt                # Single sentence (sanity check)
-│   └── small.txt               # Nursery rhymes (real training)
+│   ├── small.txt               # Nursery rhymes (real training)
+│   └── small_10000.txt         # 10,000-line repeated corpus for scaling checks
 ├── train.py                    # Training script
+├── compare_tokenizers.py       # Side-by-side char vs BPE experiment runner
 ├── walkthrough.ipynb           # Interactive notebook with visualizations
 └── docs/superpowers/
     ├── specs/                  # Design specification
@@ -95,7 +103,10 @@ Input: "Twinkle, twinkle"
 ## Components In Detail
 
 ### Tokenizer (`GPT/tokenizer.py`)
-Maps each unique character to an integer. `encode("hello")` → `[7, 4, 11, 11, 14]`. `decode([7, 4, 11, 11, 14])` → `"hello"`. Vocabulary is ~30-40 characters.
+Includes:
+- `CharTokenizer`: maps each unique character to an integer.
+- `BPETokenizer`: learns merge rules over frequent adjacent symbols and produces subword tokens.
+- `build_tokenizer(...)`: factory used by `train.py` for `--tokenizer char|bpe`.
 
 ### Embedding (`GPT/embedding.py`)
 Two learned matrices: **token embedding** (what character?) and **positional embedding** (where in the sequence?). Added together to give each token a dense vector representation. Backward pass uses scatter-add since embeddings are lookup tables, not matrix multiplications.
@@ -164,12 +175,12 @@ train(
 ### Via Python directly
 
 ```python
-from GPT.tokenizer import CharTokenizer
+from GPT.tokenizer import build_tokenizer
 from GPT.model import MiniGPT
 from GPT.generate import generate
 
 text = open("data/small.txt").read()
-tokenizer = CharTokenizer(text)
+tokenizer = build_tokenizer(text, tokenizer_type="bpe", bpe_vocab_size=200)
 
 # Create a model with your own config
 model = MiniGPT(

@@ -1,22 +1,26 @@
 import numpy as np
 
 
-def generate(model, tokenizer, prompt, max_new_chars=100, temperature=0.8):
+def generate(model, tokenizer, prompt, max_new_tokens=100, temperature=0.8, max_new_chars=None):
     """Autoregressive text generation with temperature sampling.
 
     Args:
         model: MiniGPT instance
-        tokenizer: CharTokenizer instance
+        tokenizer: tokenizer with encode/decode methods
         prompt: string to start generation from
-        max_new_chars: how many characters to generate
+        max_new_tokens: how many tokens to generate
         temperature: < 1.0 more conservative, > 1.0 more creative
 
     Returns:
-        Generated string (prompt + new characters)
+        Generated string (prompt + sampled continuations)
     """
+    # Backward compatibility for older callsites.
+    if max_new_chars is not None:
+        max_new_tokens = max_new_chars
+
     ids = list(tokenizer.encode(prompt))
 
-    for _ in range(max_new_chars):
+    for _ in range(max_new_tokens):
         # Crop to context length
         context = np.array(ids[-model.context_length:], dtype=np.int64)
 
